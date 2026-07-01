@@ -75,6 +75,28 @@
     .cell.o { color: var(--o); }
     .cell.win { background: #f0a500; color: #1a1a2e; }
 
+    #modes {
+      display: flex;
+      gap: 8px;
+    }
+
+    button.mode {
+      padding: 0.5rem 1.1rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--cell);
+      border: 2px solid transparent;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button.mode:hover { background: var(--cell-hover); }
+    button.mode.active {
+      background: var(--cell-hover);
+      border-color: var(--text);
+    }
+
     button.reset {
       padding: 0.6rem 1.4rem;
       font-size: 1rem;
@@ -90,6 +112,10 @@
 </head>
 <body>
   <h1>Tic-Tac-Toe</h1>
+  <div id="modes">
+    <button class="mode active" id="mode-pvp" data-mode="pvp">2 Players</button>
+    <button class="mode" id="mode-pvc" data-mode="pvc">vs Computer</button>
+  </div>
   <div id="status">Player X's turn</div>
   <div id="board"></div>
   <button class="reset" id="reset">New Game</button>
@@ -101,13 +127,18 @@
       [0, 4, 8], [2, 4, 6],
     ];
 
+    const HUMAN = 'X';
+    const COMPUTER = 'O';
+
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
     const resetEl = document.getElementById('reset');
+    const modeButtons = document.querySelectorAll('.mode');
 
     let board;
     let currentPlayer;
     let gameOver;
+    let mode = 'pvp';
     const cells = [];
 
     function init() {
@@ -126,13 +157,25 @@
         cells.push(cell);
       }
 
-      statusEl.textContent = "Player X's turn";
+      updateStatus();
+    }
+
+    function updateStatus() {
+      if (mode === 'pvc') {
+        statusEl.textContent = currentPlayer === HUMAN ? 'Your turn' : "Computer's turn";
+      } else {
+        statusEl.textContent = `Player ${currentPlayer}'s turn`;
+      }
     }
 
     function onCellClick(e) {
       const index = Number(e.currentTarget.dataset.index);
       if (gameOver || board[index]) return;
+      if (mode === 'pvc' && currentPlayer === COMPUTER) return;
+      placeMark(index);
+    }
 
+    function placeMark(index) {
       board[index] = currentPlayer;
       const cell = cells[index];
       cell.textContent = currentPlayer;
@@ -144,7 +187,7 @@
         gameOver = true;
         winningLine.forEach(i => cells[i].classList.add('win'));
         cells.forEach(c => (c.disabled = true));
-        statusEl.textContent = `Player ${currentPlayer} wins! \u{1F389}`;
+        statusEl.textContent = winnerText(currentPlayer);
         return;
       }
 
@@ -155,7 +198,69 @@
       }
 
       currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
-      statusEl.textContent = `Player ${currentPlayer}'s turn`;
+      updateStatus();
+
+      if (mode === 'pvc' && currentPlayer === COMPUTER) {
+        lockBoard(true);
+        setTimeout(computerMove, 350);
+      }
+    }
+
+    function winnerText(player) {
+      if (mode === 'pvc') {
+        return player === HUMAN ? 'You win! \u{1F389}' : 'Computer wins!';
+      }
+      return `Player ${player} wins! \u{1F389}`;
+    }
+
+    function lockBoard(locked) {
+      cells.forEach((cell, i) => {
+        if (!board[i]) cell.disabled = locked;
+      });
+    }
+
+    function computerMove() {
+      if (gameOver || mode !== 'pvc' || currentPlayer !== COMPUTER) return;
+      const index = bestMove();
+      lockBoard(false);
+      placeMark(index);
+    }
+
+    function bestMove() {
+      let bestScore = -Infinity;
+      let move;
+      for (let i = 0; i < 9; i++) {
+        if (!board[i]) {
+          board[i] = COMPUTER;
+          const score = minimax(0, false);
+          board[i] = '';
+          if (score > bestScore) {
+            bestScore = score;
+            move = i;
+          }
+        }
+      }
+      return move;
+    }
+
+    function minimax(depth, isMaximizing) {
+      const line = getWinningLine();
+      if (line) {
+        return board[line[0]] === COMPUTER ? 10 - depth : depth - 10;
+      }
+      if (board.every(v => v)) return 0;
+
+      const mark = isMaximizing ? COMPUTER : HUMAN;
+      let best = isMaximizing ? -Infinity : Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (!board[i]) {
+          board[i] = mark;
+          const score = minimax(depth + 1, !isMaximizing);
+          board[i] = '';
+          best = isMaximizing ? Math.max(best, score) : Math.min(best, score);
+        }
+      }
+      return best;
     }
 
     function getWinningLine() {
@@ -163,6 +268,14 @@
         line => board[line[0]] && line.every(i => board[i] === board[line[0]])
       );
     }
+
+    modeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.mode;
+        modeButtons.forEach(b => b.classList.toggle('active', b === btn));
+        init();
+      });
+    });
 
     resetEl.addEventListener('click', init);
     init();
